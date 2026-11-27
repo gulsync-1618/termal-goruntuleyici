@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gulsync-1618.github.io/termal-goruntuleyici/sitemap.xml

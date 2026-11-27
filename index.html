@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Termal Görüntüleyici · MLX90640</title>
+<meta name="description" content="MLX90640 termal kamera TXT verilerini görselleştir, klasör olarak gez, kendi 32x24 sıcaklık matrisini oluşturup TXT olarak dışa aktar. / Visualize MLX90640 thermal TXT data, browse folders, build your own 32x24 temperature matrix and export it as TXT.">
+<link rel="canonical" href="https://gulsync-1618.github.io/termal-goruntuleyici/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Termal Görüntüleyici · MLX90640 Thermal Viewer">
+<meta property="og:description" content="MLX90640 termal TXT verilerini görselleştir, klasör olarak gez, 32x24 sıcaklık matrisi oluştur. / Visualize MLX90640 thermal TXT data and build 32x24 temperature matrices.">
+<meta property="og:url" content="https://gulsync-1618.github.io/termal-goruntuleyici/">
+<meta name="keywords" content="MLX90640, termal görüntüleyici, termal kamera, thermal viewer, thermal camera, 32x24, TXT, sıcaklık matrisi">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07040f; --panel:rgba(12,7,24,.68); --line:rgba(255,150,60,.24);
+  --amber:#ffb23e; --hot:#ff5a36; --cool:#5cc8ff; --text:#f4eadc; --muted:#a893a8;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --head:'Rajdhani','Segoe UI',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--head);font-size:16px;letter-spacing:.2px}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-3;display:block}
+.veil{position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+   radial-gradient(ellipse at 50% 40%,rgba(6,3,14,.35) 0%,rgba(6,3,14,.78) 70%,rgba(4,2,9,.92) 100%),
+   repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);}
+.grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.07;mix-blend-mode:screen;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 20px 40px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-weight:700;font-size:34px;letter-spacing:3px;text-transform:uppercase;line-height:1}
+h1 .acc{color:var(--amber)}
+.sub{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-top:6px}
+.hdr-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tabs,.lang{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.tabs button,.lang button{font-family:var(--head);font-weight:600;letter-spacing:1.5px;text-transform:uppercase;font-size:14px;color:var(--muted);background:rgba(0,0,0,.35);border:0;padding:8px 14px;cursor:pointer}
+.tabs button+button,.lang button+button{border-left:1px solid var(--line)}
+.tabs button:hover,.lang button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{background:linear-gradient(180deg,#ff7a30,#d93a22);color:#fff}
+.lang button{padding:8px 10px;font-size:13px}
+.lang button[aria-pressed=true]{background:rgba(255,150,60,.28);color:#fff}
+.badge{font-family:var(--mono);font-size:12px;color:var(--amber);border:1px solid var(--line);padding:7px 10px;border-radius:3px;background:rgba(255,150,60,.06)}
+.badge i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-right:8px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:14px 16px;position:relative}
+.panel h2{margin:0 0 10px;font-size:14px;font-weight:600;letter-spacing:2.5px;text-transform:uppercase;color:var(--amber)}
+.panel + .panel{margin-top:14px}
+.viewer{display:flex;gap:10px}
+.stage{position:relative;flex:1;min-width:0;aspect-ratio:4/3;background:#000;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage .top{cursor:crosshair;touch-action:none}
+.corner{position:absolute;width:16px;height:16px;border:2px solid rgba(255,178,62,.8);pointer-events:none;z-index:3}
+.corner.tl{left:6px;top:6px;border-right:0;border-bottom:0}.corner.tr{right:6px;top:6px;border-left:0;border-bottom:0}
+.corner.bl{left:6px;bottom:6px;border-right:0;border-top:0}.corner.br{right:6px;bottom:6px;border-left:0;border-top:0}
+.empty{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;
+  background:radial-gradient(circle at 50% 50%,rgba(40,14,50,.55),rgba(5,3,10,.9));border:2px dashed rgba(255,178,62,.35);margin:10px;border-radius:4px;transition:.2s}
+body.dragging .empty{border-color:var(--amber);background:radial-gradient(circle,rgba(120,40,30,.55),rgba(5,3,10,.9))}
+body.dragging .stage{outline:2px dashed var(--amber)}
+.empty big{font-size:26px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.empty p{margin:0;color:var(--muted);font-size:15px;max-width:380px}
+.btn{font-family:var(--head);font-weight:600;letter-spacing:1.5px;text-transform:uppercase;font-size:14px;color:var(--text);background:rgba(255,150,60,.1);border:1px solid rgba(255,150,60,.5);padding:8px 14px;border-radius:3px;cursor:pointer;transition:.15s}
+.btn:hover{background:rgba(255,150,60,.25);border-color:var(--amber)}
+.btn.primary{background:linear-gradient(180deg,#ff7a30,#d93a22);border-color:#ff9a50;color:#fff}
+.btn.primary:hover{filter:brightness(1.15)}
+.btn[aria-pressed=true]{background:rgba(255,150,60,.35);border-color:var(--amber);color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.tabs button:focus-visible,.lang button:focus-visible,textarea:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.btn.small{padding:5px 10px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.cb{display:flex;gap:6px}
+.cbar{width:16px;border:1px solid var(--line);border-radius:2px;display:block}
+.ticks{display:flex;flex-direction:column;justify-content:space-between;font-family:var(--mono);font-size:11px;min-width:54px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.readout b{color:var(--amber);font-weight:600}
+.fname{font-family:var(--mono);font-size:15px;font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between;gap:12px;align-items:baseline;min-height:22px}
+.fname span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fname span:last-child{color:var(--amber);white-space:nowrap}
+.prog{flex:1;min-width:160px;height:24px;border:1px solid var(--line);border-radius:3px;position:relative;background:rgba(0,0,0,.4);overflow:hidden}
+.prog div{position:absolute;top:0;bottom:0;left:0;width:0;background:linear-gradient(90deg,#5a1a6e,#e2482a,#ffb23e)}
+.prog span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px}
+.player{display:flex;align-items:center;gap:10px;margin-top:12px}
+.player input[type=range]{flex:1;min-width:0}
+.player .lbl{font-family:var(--mono);font-size:12px;color:var(--muted);min-width:80px;text-align:right;white-space:nowrap}
+input[type=range]{accent-color:#ff7a30;height:22px}
+select,input[type=number],input[type=search],input[type=text]{font-family:var(--mono);font-size:13px;background:rgba(8,4,16,.85);color:var(--text);border:1px solid var(--line);border-radius:3px;padding:5px 7px}
+input[type=number]{width:78px}
+input[type=search],input[type=text].wide{width:100%}
+textarea{width:100%;font-family:var(--mono);font-size:12px;background:rgba(8,4,16,.85);color:var(--text);border:1px solid var(--line);border-radius:3px;padding:6px;resize:vertical}
+.tl{margin-top:12px}
+.tl canvas{width:100%;height:92px;display:block;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:3px;cursor:pointer}
+.tl .lg{font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;gap:14px;margin-top:5px;flex-wrap:wrap}
+.tl .lg i{display:inline-block;width:10px;height:3px;margin-right:5px;vertical-align:middle}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.tile{border:1px solid var(--line);background:rgba(0,0,0,.3);border-radius:3px;padding:7px 8px}
+.tile small{display:block;font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+.tile b{display:block;font-family:var(--mono);font-weight:600;font-size:17px;margin-top:2px}
+.tile.max b{color:#ff8a5c}.tile.min b{color:var(--cool)}.tile.avg b{color:var(--amber)}
+.field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:14px}
+.field label,.lab{color:var(--muted);letter-spacing:1px;text-transform:uppercase;font-size:12px}
+.pal{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.pal button{padding:4px;border:1px solid transparent;border-radius:3px;background:rgba(0,0,0,.3);cursor:pointer;color:var(--text);font-family:var(--head);font-size:12px;letter-spacing:1px;text-align:left}
+.pal button canvas{display:block;width:100%;height:12px;margin-bottom:3px;border-radius:2px}
+.pal button[aria-pressed=true]{border-color:var(--amber);background:rgba(255,150,60,.14)}
+.chk{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
+.chk label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.chk input{accent-color:#ff7a30}
+#hist{width:100%;height:80px;display:block;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:3px}
+.axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+#msg{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5;max-height:130px;overflow:auto}
+#msg .w{color:var(--amber)} #msg .e{color:#ff7b6b}
+details{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+summary{cursor:pointer;color:var(--amber);letter-spacing:1px;text-transform:uppercase;font-size:12px}
+.flist{max-height:320px;overflow:auto;position:relative;border:1px solid var(--line);border-radius:3px;background:rgba(0,0,0,.3);margin-top:8px}
+.flist button{display:flex;width:100%;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:12px;color:var(--text);background:none;border:0;border-bottom:1px solid rgba(255,150,60,.1);padding:5px 8px;cursor:pointer;text-align:left}
+.flist button span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flist button span:last-child{color:var(--muted);white-space:nowrap}
+.flist button:hover{background:rgba(255,150,60,.12)}
+.flist button.on{background:rgba(255,150,60,.3);color:#fff}
+.flist button.warn span:last-child{color:var(--amber)}
+#badlist{font-family:var(--mono);font-size:11px;max-height:120px;overflow:auto;margin-top:6px;color:#ff9a8a;line-height:1.5}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.4}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tools .sp{flex:1}
+#expText{height:150px;white-space:pre}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(20,10,30,.95);border:1px solid var(--amber);color:var(--text);font-family:var(--mono);font-size:13px;padding:9px 16px;border-radius:4px;z-index:50}
+footer{margin-top:24px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:1px}
+@media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}h1{font-size:26px}}
+@media (max-width:520px){.stats{grid-template-columns:1fr 1fr}.player .lbl{display:none}}
+@media (prefers-reduced-motion:reduce){.badge i{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="veil"></div><div class="grain"></div>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span data-i18n="h1a"></span> <span class="acc" data-i18n="h1b"></span></h1>
+      <div class="sub" data-i18n="sub"></div>
+    </div>
+    <div class="hdr-right">
+      <nav class="tabs" role="tablist">
+        <button id="tabV" role="tab" aria-selected="true" data-i18n="tab_view"></button>
+        <button id="tabE" role="tab" aria-selected="false" data-i18n="tab_edit"></button>
+      </nav>
+      <div class="lang" role="group" aria-label="Language">
+        <button id="langTR" aria-pressed="true">TR</button><button id="langEN" aria-pressed="false">EN</button>
+      </div>
+      <div class="badge"><i></i><span id="status"></span></div>
+    </div>
+  </header>
+
+  <!-- ═════════ GÖRÜNTÜLEYİCİ ═════════ -->
+  <div class="layout" id="viewerView">
+    <main>
+      <section class="panel">
+        <div class="toolbar">
+          <button class="btn primary" id="pick2" data-i18n="b_addfile"></button>
+          <button class="btn primary" id="pickDir" data-i18n="b_folder"></button>
+          <button class="btn small" id="clear" data-i18n="b_clear"></button>
+          <div class="prog" id="prog" hidden><div id="progBar"></div><span id="progTxt"></span></div>
+        </div>
+        <div class="fname"><span id="fnm"></span><span id="fpos"></span></div>
+        <div class="viewer">
+          <div class="stage" id="stage">
+            <canvas id="main" width="640" height="480"></canvas>
+            <canvas id="ov" class="top" width="640" height="480"></canvas>
+            <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+            <div class="empty" id="empty">
+              <big data-i18n="empty_big"></big>
+              <p data-i18n="empty_p"></p>
+              <div class="row" style="justify-content:center">
+                <button class="btn primary" id="pick" data-i18n="b_pickfile"></button>
+                <button class="btn primary" id="pickDir0" data-i18n="b_pickfolder"></button>
+                <button class="btn" id="demo" data-i18n="b_demo"></button>
+              </div>
+            </div>
+          </div>
+          <div class="cb"><canvas id="cbar" class="cbar" width="16" height="256"></canvas><div class="ticks" id="ticks"></div></div>
+        </div>
+        <div class="readout"><span id="hover"></span><span id="frameinfo"></span></div>
+
+        <div class="player" id="player" hidden>
+          <button class="btn small" id="prev" data-i18n-aria="a_prev">◀</button>
+          <button class="btn small" id="play"></button>
+          <button class="btn small" id="next" data-i18n-aria="a_next">▶</button>
+          <input type="range" id="seek" min="0" max="0" value="0" data-i18n-aria="a_frame">
+          <select id="fps" data-i18n-aria="a_speed">
+            <option value="1">1 fps</option><option value="2">2 fps</option><option value="4">4 fps</option>
+            <option value="8" selected>8 fps</option><option value="16">16 fps</option>
+          </select>
+          <span class="lbl" id="lbl"></span>
+        </div>
+        <div class="tl" id="tl" hidden>
+          <canvas id="tlc" width="1200" height="184"></canvas>
+          <div class="lg"><span><i style="background:#ff6a45"></i><span data-i18n="l_max"></span></span><span><i style="background:#ffb23e"></i><span data-i18n="l_avg"></span></span><span><i style="background:#5cc8ff"></i><span data-i18n="l_min"></span></span><span style="margin-left:auto" data-i18n="tl_hint"></span></div>
+        </div>
+      </section>
+    </main>
+
+    <aside>
+      <section class="panel">
+        <h2><span data-i18n="p_frames"></span> <span id="cnt" style="color:var(--muted);font-weight:400"></span></h2>
+        <input type="search" id="q" data-i18n-ph="ph_search" data-i18n-aria="ph_search">
+        <div class="flist" id="flist"></div>
+        <input type="file" id="file" accept=".txt,.csv,.log,.dat,text/plain" multiple hidden>
+        <input type="file" id="dir" webkitdirectory multiple hidden>
+        <div class="row" style="margin-top:8px"><button class="btn small" id="demo2" data-i18n="b_demo_s"></button></div>
+        <details id="badbox" hidden><summary id="badsum"></summary><div id="badlist"></div></details>
+        <div id="msg" aria-live="polite"></div>
+        <details><summary data-i18n="f_sum"></summary>
+          <p data-i18n="f_p1"></p>
+          <ul style="padding-left:18px;margin:4px 0">
+            <li data-i18n="f_l0"></li><li data-i18n="f_l1"></li><li data-i18n="f_l2"></li><li data-i18n="f_l3"></li>
+          </ul>
+          <p data-i18n="f_p2"></p>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_stats"></h2>
+        <div class="stats">
+          <div class="tile max"><small data-i18n="s_max"></small><b id="sMax">—</b></div>
+          <div class="tile min"><small data-i18n="s_min"></small><b id="sMin">—</b></div>
+          <div class="tile avg"><small data-i18n="s_avg"></small><b id="sAvg">—</b></div>
+          <div class="tile"><small data-i18n="s_cen"></small><b id="sCen">—</b></div>
+          <div class="tile"><small data-i18n="s_med"></small><b id="sMed">—</b></div>
+          <div class="tile"><small>ΔT</small><b id="sDel">—</b></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="copy" data-i18n="b_copycsv"></button>
+          <button class="btn small" id="png" data-i18n="b_png"></button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_look"></h2>
+        <div class="pal" id="pal"></div>
+        <div class="field"><label for="interp" data-i18n="l_interp"></label>
+          <select id="interp"><option value="bicubic" selected data-i18n="i_bicubic"></option><option value="bilinear" data-i18n="i_bilinear"></option><option value="nearest" data-i18n="i_nearest"></option></select></div>
+        <div class="field"><label for="unit" data-i18n="l_unit"></label>
+          <select id="unit"><option value="C">°C</option><option value="F">°F</option><option value="K">K</option></select></div>
+        <div class="field"><label for="rmode" data-i18n="l_range"></label>
+          <select id="rmode"><option value="frame" selected data-i18n="r_frame"></option><option value="all" data-i18n="r_all"></option><option value="manual" data-i18n="r_manual"></option></select></div>
+        <div class="field" id="manual" hidden><label data-i18n="l_minmax"></label>
+          <span class="row"><input type="number" id="rlo" value="20" step="0.5" aria-label="min"><input type="number" id="rhi" value="40" step="0.5" aria-label="max"></span></div>
+        <div class="chk" style="margin-top:10px">
+          <label><input type="checkbox" id="oMM" checked> <span data-i18n="o_mm"></span></label>
+          <label><input type="checkbox" id="oCen"> <span data-i18n="o_cen"></span></label>
+          <label><input type="checkbox" id="oGrid"> <span data-i18n="o_grid"></span></label>
+          <label><input type="checkbox" id="fH"> <span data-i18n="o_fh"></span></label>
+          <label><input type="checkbox" id="fV"> <span data-i18n="o_fv"></span></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_hist"></h2>
+        <canvas id="hist" width="640" height="160"></canvas>
+        <div class="axis"><span id="hLo"></span><span id="hHi"></span></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- ═════════ MATRİS OLUŞTURUCU ═════════ -->
+  <div class="layout" id="editorView" hidden>
+    <main>
+      <section class="panel">
+        <p class="hint" style="margin:0 0 10px" data-i18n="e_intro"></p>
+        <div class="tools">
+          <button class="btn small" id="tBrush" aria-pressed="true" data-i18n="t_brush"></button>
+          <button class="btn small" id="tRect" aria-pressed="false" data-i18n="t_rect"></button>
+          <button class="btn small" id="tEll" aria-pressed="false" data-i18n="t_ell"></button>
+          <button class="btn small" id="tPick" aria-pressed="false" data-i18n="t_pick"></button>
+          <span class="sp"></span>
+          <button class="btn small" id="undo" data-i18n="b_undo"></button>
+          <button class="btn small" id="redo" data-i18n="b_redo"></button>
+        </div>
+        <div class="viewer">
+          <div class="stage">
+            <canvas id="ecan" width="640" height="480"></canvas>
+            <canvas id="eov" class="top" width="640" height="480"></canvas>
+            <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+          </div>
+          <div class="cb"><canvas id="ecbar" class="cbar" width="16" height="256"></canvas><div class="ticks" id="eticks"></div></div>
+        </div>
+        <div class="readout"><span id="ehover"></span><span>32 × 24 = 768</span></div>
+      </section>
+    </main>
+
+    <aside>
+      <section class="panel">
+        <h2 data-i18n="p_brush"></h2>
+        <div class="field"><label for="eT" data-i18n="l_temp"></label><input type="number" id="eT" value="25" step="0.1" min="-40" max="300"></div>
+        <input type="range" id="eTr" min="-40" max="300" step="0.5" value="25" style="width:100%" aria-label="°C">
+        <div class="field"><label for="eSize" data-i18n="l_size"></label><span class="row"><input type="range" id="eSize" min="1" max="10" value="2" style="width:120px"><b id="eSizeV" style="font-family:var(--mono)">2</b></span></div>
+        <div class="chk">
+          <label><input type="checkbox" id="eSoft"> <span data-i18n="o_soft"></span></label>
+          <label><input type="checkbox" id="eGrid" checked> <span data-i18n="o_grid"></span></label>
+          <label><input type="checkbox" id="eSmooth"> <span data-i18n="o_smooth"></span></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_ecolor"></h2>
+        <div class="field"><label for="ePal" data-i18n="l_palette"></label><select id="ePal"></select></div>
+        <div class="field"><label data-i18n="l_erange"></label>
+          <span class="row"><input type="number" id="elo" value="15" step="0.5" aria-label="min"><input type="number" id="ehi" value="40" step="0.5" aria-label="max"></span></div>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_actions"></h2>
+        <div class="row"><button class="btn small" id="aFill" data-i18n="a_fill"></button></div>
+        <div class="field"><label for="nAmt" data-i18n="a_noise"></label><span class="row"><input type="number" id="nAmt" value="0.3" step="0.1" min="0" max="20"><button class="btn small" id="aNoise">+</button></span></div>
+        <div class="row" style="margin:8px 0"><button class="btn small" id="aBlur" data-i18n="a_blur"></button></div>
+        <div class="field"><label data-i18n="a_grad"></label>
+          <span class="row"><input type="number" id="gA" value="22" step="0.5" aria-label="A"><span>→</span><input type="number" id="gB" value="30" step="0.5" aria-label="B"></span></div>
+        <div class="row"><button class="btn small" id="gH" data-i18n="a_gh"></button><button class="btn small" id="gV" data-i18n="a_gv"></button></div>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_import"></h2>
+        <div class="row">
+          <button class="btn small" id="iFrame" data-i18n="i_frame"></button>
+          <button class="btn small" id="iImg" data-i18n="i_img"></button>
+        </div>
+        <input type="file" id="imgIn" accept="image/*" hidden>
+        <div class="field"><label for="imMode" data-i18n="im_mode"></label>
+          <select id="imMode"><option value="pal" data-i18n="im_pal"></option><option value="gray" data-i18n="im_gray"></option><option value="grayinv" data-i18n="im_grayinv"></option></select></div>
+        <div class="field"><label for="imFit" data-i18n="im_fit"></label>
+          <select id="imFit"><option value="crop" data-i18n="im_crop"></option><option value="stretch" data-i18n="im_stretch"></option></select></div>
+        <p class="hint" data-i18n="im_note"></p>
+        <details><summary data-i18n="i_text"></summary>
+          <textarea id="impText" rows="4" data-i18n-ph="i_text_ph"></textarea>
+          <div class="row" style="margin-top:6px"><button class="btn small" id="iTextBtn" data-i18n="i_text_btn"></button></div>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="p_export"></h2>
+        <div class="field"><label for="xFmt" data-i18n="x_fmt"></label>
+          <select id="xFmt"><option value="col" data-i18n="x_col"></option><option value="grid" data-i18n="x_grid"></option><option value="csv" data-i18n="x_csv"></option><option value="line" data-i18n="x_line"></option></select></div>
+        <div class="field"><label for="xDec" data-i18n="x_dec"></label>
+          <select id="xDec"><option value="0">0</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></div>
+        <div class="field"><label for="xName" data-i18n="x_name"></label><input type="text" id="xName" value="matris_0001_thermal.txt" style="width:200px"></div>
+        <textarea id="expText" readonly aria-label="TXT"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="btn primary small" id="xCopy" data-i18n="x_copy"></button>
+          <button class="btn primary small" id="xDl" data-i18n="x_dl"></button>
+          <button class="btn small" id="xPng" data-i18n="b_png"></button>
+          <button class="btn small" id="xSend" data-i18n="x_send"></button>
+        </div>
+        <p class="hint" data-i18n="x_note"></p>
+      </section>
+    </aside>
+  </div>
+
+  <footer data-i18n="footer"></footer>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+(()=>{
+'use strict';
+const W=32,H=24,N=W*H,OW=640,OH=480,CELL=OW/W;
+const $=id=>document.getElementById(id);
+
+/* ───────── Dil / i18n ───────── */
+const I18N={
+tr:{
+doc_title:'Termal Görüntüleyici · MLX90640',
+h1a:'Termal',h1b:'Görüntüleyici',sub:'MLX90640 · 32 × 24 piksel · IR dizi sensörü',
+tab_view:'Görüntüleyici',tab_edit:'Matris Oluştur',
+st_wait:'VERİ BEKLENİYOR',st_loaded:'{0} KARE · YÜKLENDİ',
+b_addfile:'+ Dosya ekle',b_folder:'📁 Klasör yükle',b_clear:'Temizle',
+no_file:'Dosya yüklenmedi',
+empty_big:'TXT dosyasını bırak',empty_p:'MLX90640 ile kaydettiğin sıcaklık verisini (°C) buraya sürükle: tek dosya, birden çok dosya ya da tüm bir klasör.',
+b_pickfile:'Dosya seç',b_pickfolder:'Klasör seç',b_demo:'Örnek veri üret',b_demo_s:'Örnek veri',
+cursor:'İmleç',a_prev:'Önceki kare',a_next:'Sonraki kare',a_frame:'Kare',a_speed:'Hız',
+play:'▶ Oynat',pause:'❚❚ Durdur',
+l_max:'Maks',l_avg:'Ort',l_min:'Min',tl_hint:'tıkla / sürükle → kare seç',
+p_frames:'Kareler',ph_search:'Dosya adında ara…',bad_sum:'Atlanan bozuk dosyalar ({0})',
+f_sum:'Desteklenen biçimler',f_p1:'Sıcaklıklar °C olmalı; ayırıcı boşluk, virgül, noktalı virgül veya sekme olabilir.',
+f_l0:'Satır başına tek değer, toplam 768 satır (sıra: soldan sağa, yukarıdan aşağıya)',
+f_l1:'24 satır × 32 sütun (kareler arasında boş satır / başlık olabilir)',
+f_l2:'Her satırda 768 değer (satır = bir kare)',f_l3:'Tüm değerler art arda (768\'in katı)',
+f_p2:'Satır başında zaman damgası gibi 1–7 fazladan sayı olsa bile son 32 / 768 değer alınır.',
+p_stats:'İstatistik',s_max:'Maks',s_min:'Min',s_avg:'Ort',s_cen:'Merkez',s_med:'Medyan',
+b_copycsv:'Kareyi kopyala (CSV)',b_png:'PNG indir',
+p_look:'Görünüm',l_interp:'Enterpolasyon',i_bicubic:'Bikübik (pürüzsüz)',i_bilinear:'Bilineer',i_nearest:'Yok (piksel)',
+l_unit:'Birim',l_range:'Aralık',r_frame:'Otomatik (kare)',r_all:'Otomatik (tüm kayıt)',r_manual:'Manuel',l_minmax:'Min / Maks °C',
+o_mm:'Min/Maks',o_cen:'Merkez',o_grid:'Izgara',o_fh:'Yatay çevir',o_fv:'Dikey çevir',p_hist:'Dağılım',
+pal_ironbow:'Ironbow',pal_rainbow:'Gökkuşağı',pal_inferno:'Inferno',pal_arctic:'Arktik',pal_grayw:'Gri · sıcak beyaz',pal_grayb:'Gri · sıcak siyah',
+tag_min:'MİN',tag_max:'MAKS',
+m_loaded:'{0} dosya yüklendi',m_bad:', {0} bozuk dosya atlandı',m_dup:', {0} zaten yüklüydü',m_type:', {0} txt olmayan dosya yok sayıldı',
+m_alldup:'Bu dosyalar zaten yüklü ({0}).',m_none:'Yüklenecek .txt dosyası bulunamadı.',
+m_odd:'{0} karede değerler MLX90640 aralığı (−40…300 °C) dışında (listede ⚠). Veri °C olmayabilir.',
+m_demo:'Sentetik örnek: {0} kare üretildi.',m_folder_err:'Klasör okunamadı: {0}',
+err_read:'dosya okunamadı',err_none:'768 değerlik (32×24) veri bulunamadı',
+mode_a:'satır = kare (768 değer)',mode_b:'24 satır × 32 sütun',mode_c:'düz değer akışı',
+n_drop:'{0} satır tam kare oluşturmadığı için atlandı.',n_left:'{0} artık değer atlandı (768\'in katı değil).',n_range:'Değerler −40…300 °C dışında.',
+frames_n:'{0} kare',
+t_copied:'Kopyalandı',t_copy_fail:'Panoya kopyalanamadı; tarayıcı izin vermedi.',t_nocopy:'Kopyalanacak kare yok.',
+t_dl:'İndirme başlatıldı. Engellenirse "Kopyala"yı kullan.',t_dl_fail:'İndirme başarısız oldu; "Kopyala"yı kullan.',
+t_sent:'Görüntüleyiciye eklendi',t_imgfail:'Görsel okunamadı',t_noframe:'Görüntüleyicide kare yok',t_textfail:'Metinde 768 değerlik veri bulunamadı',t_imported:'Matrise aktarıldı',
+e_intro:'Fırçayla sıcaklık boya, sonra sağdan TXT olarak al. Sol tık/basılı tut: boya. Pipet ile bir hücrenin sıcaklığını alabilirsin.',
+t_brush:'Fırça',t_rect:'Dikdörtgen',t_ell:'Elips',t_pick:'Pipet',b_undo:'Geri al',b_redo:'Yinele',
+p_brush:'Fırça',l_temp:'Sıcaklık (°C)',l_size:'Fırça boyutu',o_soft:'Yumuşak kenar',o_smooth:'Pürüzsüz önizleme',
+p_ecolor:'Renk',l_palette:'Palet',l_erange:'Aralık (°C)',
+p_actions:'İşlemler',a_fill:'Hepsini bu sıcaklıkla doldur',a_noise:'Gürültü (± °C)',a_blur:'Bulanıklaştır',a_grad:'Gradyan (°C)',a_gh:'Yatay uygula',a_gv:'Dikey uygula',
+p_import:'İçe aktar',i_frame:'Görüntüleyicideki kareyi al',i_img:'Görselden oluştur…',im_mode:'Eşleme',im_pal:'Renk paleti (seçili)',im_gray:'Gri ton (parlak = sıcak)',im_grayinv:'Gri ton (koyu = sıcak)',im_fit:'Yerleşim',im_crop:'Kırp',im_stretch:'Uzat',
+im_note:'Görsel 32×24\'e küçültülür. Renkler seçili paletten sıcaklığa çevrilir; aralık yukarıdaki "Aralık (°C)" değeridir.',
+i_text:'Metinden yapıştır',i_text_ph:'768 değeri buraya yapıştır…',i_text_btn:'Matrise aktar',
+p_export:'Dışa aktar (TXT)',x_fmt:'Biçim',x_col:'Satır başına 1 değer (768 satır)',x_grid:'24 satır × 32 sütun (boşluk)',x_csv:'24 satır × 32 sütun (virgül)',x_line:'Tek satır, 768 değer',
+x_dec:'Ondalık',x_name:'Dosya adı',x_copy:'Kopyala',x_dl:'TXT indir',x_send:'Görüntüleyiciye gönder',x_note:'İndirme tarayıcıda engellenirse "Kopyala"yı kullanıp metni bir .txt dosyasına yapıştır.',
+footer:'Veri tarayıcında işlenir · hiçbir dosya sunucuya gönderilmez'
+},
+en:{
+doc_title:'Thermal Viewer · MLX90640',
+h1a:'Thermal',h1b:'Viewer',sub:'MLX90640 · 32 × 24 pixels · IR array sensor',
+tab_view:'Viewer',tab_edit:'Matrix Builder',
+st_wait:'WAITING FOR DATA',st_loaded:'{0} FRAMES · LOADED',
+b_addfile:'+ Add file',b_folder:'📁 Load folder',b_clear:'Clear',
+no_file:'No file loaded',
+empty_big:'Drop a TXT file',empty_p:'Drag your MLX90640 temperature data (°C) here: a single file, several files or a whole folder.',
+b_pickfile:'Choose file',b_pickfolder:'Choose folder',b_demo:'Generate sample',b_demo_s:'Sample data',
+cursor:'Cursor',a_prev:'Previous frame',a_next:'Next frame',a_frame:'Frame',a_speed:'Speed',
+play:'▶ Play',pause:'❚❚ Pause',
+l_max:'Max',l_avg:'Avg',l_min:'Min',tl_hint:'click / drag → pick frame',
+p_frames:'Frames',ph_search:'Search file name…',bad_sum:'Skipped corrupt files ({0})',
+f_sum:'Supported formats',f_p1:'Temperatures must be in °C; separators can be spaces, commas, semicolons or tabs.',
+f_l0:'One value per line, 768 lines in total (order: left to right, top to bottom)',
+f_l1:'24 rows × 32 columns (blank lines / headers allowed between frames)',
+f_l2:'768 values per line (one line = one frame)',f_l3:'All values in a row (multiple of 768)',
+f_p2:'Even if lines start with 1–7 extra numbers such as a timestamp, the last 32 / 768 values are used.',
+p_stats:'Statistics',s_max:'Max',s_min:'Min',s_avg:'Avg',s_cen:'Center',s_med:'Median',
+b_copycsv:'Copy frame (CSV)',b_png:'Download PNG',
+p_look:'Appearance',l_interp:'Interpolation',i_bicubic:'Bicubic (smooth)',i_bilinear:'Bilinear',i_nearest:'None (pixels)',
+l_unit:'Unit',l_range:'Range',r_frame:'Auto (frame)',r_all:'Auto (whole set)',r_manual:'Manual',l_minmax:'Min / Max °C',
+o_mm:'Min/Max',o_cen:'Center',o_grid:'Grid',o_fh:'Flip horizontal',o_fv:'Flip vertical',p_hist:'Distribution',
+pal_ironbow:'Ironbow',pal_rainbow:'Rainbow',pal_inferno:'Inferno',pal_arctic:'Arctic',pal_grayw:'Gray · white hot',pal_grayb:'Gray · black hot',
+tag_min:'MIN',tag_max:'MAX',
+m_loaded:'{0} files loaded',m_bad:', {0} corrupt files skipped',m_dup:', {0} already loaded',m_type:', {0} non-text files ignored',
+m_alldup:'These files are already loaded ({0}).',m_none:'No .txt files to load.',
+m_odd:'{0} frames have values outside the MLX90640 range (−40…300 °C) (marked ⚠ in the list). Data may not be in °C.',
+m_demo:'Synthetic sample: {0} frames generated.',m_folder_err:'Could not read folder: {0}',
+err_read:'could not read file',err_none:'no 768-value (32×24) data found',
+mode_a:'one frame per line (768 values)',mode_b:'24 rows × 32 columns',mode_c:'flat value stream',
+n_drop:'{0} lines skipped because they did not form a full frame.',n_left:'{0} leftover values skipped (not a multiple of 768).',n_range:'Values outside −40…300 °C.',
+frames_n:'{0} frames',
+t_copied:'Copied',t_copy_fail:'Could not copy to clipboard; the browser refused.',t_nocopy:'No frame to copy.',
+t_dl:'Download started. If blocked, use "Copy".',t_dl_fail:'Download failed; use "Copy".',
+t_sent:'Added to Viewer',t_imgfail:'Could not read the image',t_noframe:'No frame in Viewer',t_textfail:'No 768-value data found in the text',t_imported:'Loaded into matrix',
+e_intro:'Paint temperatures with the brush, then export them as TXT on the right. Click/hold to paint. Use the eyedropper to pick a cell\'s temperature.',
+t_brush:'Brush',t_rect:'Rectangle',t_ell:'Ellipse',t_pick:'Eyedropper',b_undo:'Undo',b_redo:'Redo',
+p_brush:'Brush',l_temp:'Temperature (°C)',l_size:'Brush size',o_soft:'Soft edge',o_smooth:'Smooth preview',
+p_ecolor:'Color',l_palette:'Palette',l_erange:'Range (°C)',
+p_actions:'Actions',a_fill:'Fill all with this temperature',a_noise:'Noise (± °C)',a_blur:'Blur',a_grad:'Gradient (°C)',a_gh:'Apply horizontal',a_gv:'Apply vertical',
+p_import:'Import',i_frame:'Take frame from Viewer',i_img:'Create from image…',im_mode:'Mapping',im_pal:'Color palette (selected)',im_gray:'Grayscale (bright = hot)',im_grayinv:'Grayscale (dark = hot)',im_fit:'Fit',im_crop:'Crop',im_stretch:'Stretch',
+im_note:'The image is downscaled to 32×24. Colors are converted to temperatures using the selected palette; the range is the "Range (°C)" above.',
+i_text:'Paste from text',i_text_ph:'Paste 768 values here…',i_text_btn:'Load into matrix',
+p_export:'Export (TXT)',x_fmt:'Format',x_col:'One value per line (768 lines)',x_grid:'24 rows × 32 columns (space)',x_csv:'24 rows × 32 columns (comma)',x_line:'Single line, 768 values',
+x_dec:'Decimals',x_name:'File name',x_copy:'Copy',x_dl:'Download TXT',x_send:'Send to Viewer',x_note:'If downloads are blocked in your browser, use "Copy" and paste the text into a .txt file.',
+footer:'Data is processed in your browser · no file is uploaded anywhere'
+}};
+let lang='tr';
+(function(){
+  const guess=(navigator.language||'tr').toLowerCase().startsWith('tr')?'tr':'en';
+  try{const s=localStorage.getItem('thermal-lang');lang=(s==='tr'||s==='en')?s:guess}catch(e){lang=guess}
+})();
+const t=(k,...a)=>{let s=(I18N[lang][k]!==undefined?I18N[lang][k]:(I18N.tr[k]!==undefined?I18N.tr[k]:k));a.forEach((v,i)=>{s=s.split('{'+i+'}').join(v)});return s};
+function applyI18n(){
+  document.documentElement.lang=lang;document.title=t('doc_title');
+  document.querySelectorAll('[data-i18n]').forEach(e=>{e.textContent=t(e.dataset.i18n)});
+  document.querySelectorAll('[data-i18n-ph]').forEach(e=>{e.placeholder=t(e.dataset.i18nPh)});
+  document.querySelectorAll('[data-i18n-aria]').forEach(e=>{e.setAttribute('aria-label',t(e.dataset.i18nAria))});
+  $('langTR').setAttribute('aria-pressed',lang==='tr');$('langEN').setAttribute('aria-pressed',lang==='en');
+}
+
+/* ───────── Paletler ───────── */
+const PALS=[
+ ['ironbow',[[0,[0,0,0]],[.15,[28,8,74]],[.35,[140,28,120]],[.55,[226,72,40]],[.75,[250,168,30]],[.9,[255,240,150]],[1,[255,255,255]]]],
+ ['rainbow',[[0,[20,20,120]],[.2,[0,120,255]],[.4,[0,220,160]],[.6,[160,240,40]],[.8,[255,170,0]],[1,[255,30,30]]]],
+ ['inferno',[[0,[0,0,4]],[.2,[66,10,104]],[.4,[147,38,103]],[.6,[221,81,58]],[.8,[252,165,10]],[1,[252,255,164]]]],
+ ['arctic',[[0,[5,10,40]],[.3,[20,80,170]],[.55,[90,200,230]],[.8,[240,245,200]],[1,[255,120,60]]]],
+ ['grayw',[[0,[0,0,0]],[1,[255,255,255]]]],
+ ['grayb',[[0,[255,255,255]],[1,[0,0,0]]]]
+];
+function buildLUT(stops){
+  const lut=new Uint8ClampedArray(256*3);
+  for(let i=0;i<256;i++){
+    const x=i/255;let k=0;
+    while(k<stops.length-2&&x>stops[k+1][0])k++;
+    const [t0,c0]=stops[k],[t1,c1]=stops[k+1];
+    const u=Math.min(1,Math.max(0,(x-t0)/(t1-t0)));
+    for(let c=0;c<3;c++)lut[i*3+c]=c0[c]+(c1[c]-c0[c])*u;
+  }
+  return lut;
+}
+const LUTS={};PALS.forEach(p=>{LUTS[p[0]]=buildLUT(p[1])});
+let palName='ironbow';
+
+/* ───────── Arka plan: hareketli düşük çözünürlüklü ısı alanı ───────── */
+const bg=$('bg'),bctx=bg.getContext('2d');
+const BW=64,BH=36;bg.width=BW;bg.height=BH;
+const bimg=bctx.createImageData(BW,BH);
+const blobs=[
+ {fx:.11,fy:.07,px:0,py:1.3,ax:.32,ay:.22,r:.11,a:1.0,sx:.7,sy:1.6},
+ {fx:.07,fy:.13,px:2,py:.4,ax:.38,ay:.26,r:.15,a:.85,sx:1,sy:1},
+ {fx:.05,fy:.09,px:4,py:2.2,ax:.30,ay:.28,r:.09,a:.9,sx:.6,sy:1.8},
+ {fx:.13,fy:.05,px:1,py:3.1,ax:.36,ay:.18,r:.2,a:.55,sx:1.2,sy:.9},
+ {fx:.09,fy:.11,px:5,py:.9,ax:.2,ay:.3,r:.07,a:1.0,sx:1,sy:1}
+];
+function drawBg(ts){
+  const tt=ts/1000,d=bimg.data,lut=LUTS.ironbow;
+  for(let y=0;y<BH;y++)for(let x=0;x<BW;x++){
+    const nx=x/BW,ny=y/BH;
+    let v=.1+.05*Math.sin(nx*5+tt*.3)+.05*Math.cos(ny*7-tt*.25);
+    for(const b of blobs){
+      const cx=.5+b.ax*Math.sin(tt*b.fx*6.28+b.px),cy=.5+b.ay*Math.sin(tt*b.fy*6.28+b.py);
+      const dx=(nx-cx)*(BW/BH)/b.sx,dy=(ny-cy)/b.sy;
+      v+=b.a*Math.exp(-(dx*dx+dy*dy)/(b.r*b.r));
+    }
+    v+=(Math.random()-.5)*.04;
+    const i=Math.max(0,Math.min(255,(v*.72*255)|0))*3,o=(y*BW+x)*4;
+    d[o]=lut[i];d[o+1]=lut[i+1];d[o+2]=lut[i+2];d[o+3]=255;
+  }
+  bctx.putImageData(bimg,0,0);
+}
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lastBg=0;
+function bgLoop(ts){if(ts-lastBg>60){drawBg(ts);lastBg=ts}requestAnimationFrame(bgLoop)}
+drawBg(4000);if(!reduced)requestAnimationFrame(bgLoop);
+
+/* ───────── Ortak yardımcılar ───────── */
+let toastT;
+function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{e.hidden=true},2800)}
+function download(name,data,type){
+  try{
+    const b=data instanceof Blob?data:new Blob([data],{type:type||'text/plain'});
+    const u=URL.createObjectURL(b),a=document.createElement('a');
+    a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),3000);toast(t('t_dl'));
+  }catch(e){toast(t('t_dl_fail'))}
+}
+async function copyText(s){
+  try{await navigator.clipboard.writeText(s);toast(t('t_copied'))}catch(e){toast(t('t_copy_fail'))}
+}
+const tapCache={};
+function taps(n,out,mode){
+  const key=n+'_'+out+'_'+mode;if(tapCache[key])return tapCache[key];
+  const k=mode==='nearest'?1:mode==='bilinear'?2:4;
+  const idx=new Int16Array(out*k),w=new Float32Array(out*k);
+  const cl=i=>i<0?0:i>n-1?n-1:i;
+  for(let p=0;p<out;p++){
+    const x=(p+.5)/out*n-.5,x0=Math.floor(x),u=x-x0,u2=u*u,u3=u2*u;
+    if(k===1){idx[p]=Math.min(n-1,Math.floor((p+.5)/out*n));w[p]=1}
+    else if(k===2){idx[p*2]=cl(x0);idx[p*2+1]=cl(x0+1);w[p*2]=1-u;w[p*2+1]=u}
+    else{
+      for(let j=0;j<4;j++)idx[p*4+j]=cl(x0-1+j);
+      w[p*4]=-.5*u3+u2-.5*u;w[p*4+1]=1.5*u3-2.5*u2+1;w[p*4+2]=-1.5*u3+2*u2+.5*u;w[p*4+3]=.5*u3-.5*u2;
+    }
+  }
+  return tapCache[key]={idx,w,k};
+}
+function renderTo(ctx,img,g,lo,hi,mode){
+  const lut=LUTS[palName],tx=taps(W,OW,mode),ty=taps(H,OH,mode),k=tx.k,d=img.data,inv=1/(hi-lo);
+  for(let py=0;py<OH;py++){
+    const yb=py*k;
+    for(let px=0;px<OW;px++){
+      let v=0;const xb=px*k;
+      for(let j=0;j<k;j++){
+        const wy=ty.w[yb+j],row=ty.idx[yb+j]*W;let s=0;
+        for(let i=0;i<k;i++)s+=tx.w[xb+i]*g[row+tx.idx[xb+i]];
+        v+=wy*s;
+      }
+      let n=(v-lo)*inv;n=n<0?0:n>1?1:n;
+      const li=((n*255+.5)|0)*3,o=(py*OW+px)*4;
+      d[o]=lut[li];d[o+1]=lut[li+1];d[o+2]=lut[li+2];d[o+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+}
+function sampleAt(g,fx,fy,mode){
+  const ix=Math.min(W-1,Math.max(0,Math.floor(fx))),iy=Math.min(H-1,Math.max(0,Math.floor(fy)));
+  if(mode==='nearest')return g[iy*W+ix];
+  const x=fx-.5,y=fy-.5,cl=(v,m)=>v<0?0:v>m?m:v;
+  const x0=Math.floor(x),y0=Math.floor(y),tx=x-x0,ty=y-y0;
+  const a=g[cl(y0,H-1)*W+cl(x0,W-1)],b=g[cl(y0,H-1)*W+cl(x0+1,W-1)],c=g[cl(y0+1,H-1)*W+cl(x0,W-1)],e=g[cl(y0+1,H-1)*W+cl(x0+1,W-1)];
+  return (a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+e*tx)*ty;
+}
+function drawCbar(cid,tid,lo,hi,cv){
+  const c=$(cid),x=c.getContext('2d'),lut=LUTS[palName],img=x.createImageData(16,256);
+  for(let y=0;y<256;y++){const i=(255-y)*3;for(let xx=0;xx<16;xx++){const o=(y*16+xx)*4;img.data[o]=lut[i];img.data[o+1]=lut[i+1];img.data[o+2]=lut[i+2];img.data[o+3]=255}}
+  x.putImageData(img,0,0);
+  let h='';for(let i=0;i<5;i++)h+='<span>'+cv(hi-(hi-lo)*i/4).toFixed(1)+'</span>';
+  $(tid).innerHTML=h;
+}
+function tagOn(ctx,text,x,y,color){
+  ctx.font='600 13px JetBrains Mono, monospace';
+  const w=ctx.measureText(text).width+10;
+  let tx=x+16,ty=y-10;if(tx+w>OW-4)tx=x-16-w;if(ty<18)ty=y+24;
+  ctx.fillStyle='rgba(7,4,15,.8)';ctx.fillRect(tx,ty-13,w,19);
+  ctx.fillStyle=color;ctx.fillText(text,tx+5,ty);
+}
+function ringOn(ctx,x,y,color,r){
+  ctx.lineWidth=2;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.beginPath();ctx.arc(x,y,r+1.5,0,6.283);ctx.stroke();
+  ctx.strokeStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,6.283);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x-r-5,y);ctx.lineTo(x-r+3,y);ctx.moveTo(x+r-3,y);ctx.lineTo(x+r+5,y);ctx.moveTo(x,y-r-5);ctx.lineTo(x,y-r+3);ctx.moveTo(x,y+r-3);ctx.lineTo(x,y+r+5);ctx.stroke();
+}
+function gridLines(ctx){
+  ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=1;ctx.beginPath();
+  for(let x=1;x<W;x++){ctx.moveTo(x*CELL+.5,0);ctx.lineTo(x*CELL+.5,OH)}
+  for(let y=1;y<H;y++){ctx.moveTo(0,y*CELL+.5);ctx.lineTo(OW,y*CELL+.5)}
+  ctx.stroke();
+}
+
+/* ───────── Görüntüleyici durumu ───────── */
+let frames=[];                       // {t,idx,path,label,min,max,avg,warn:[{k,a}]}
+let gMin=0,gMax=1,cur=0,playing=false,lastStep=0,view='v';
+let hoverPos=null,lastGrid=null;
+const st={interp:'bicubic',unit:'C',rmode:'frame',mm:true,cen:false,grid:false,fH:false,fV:false};
+const seen=new Set(),bad=[];
+const coll=new Intl.Collator(undefined,{numeric:true});
+let listEls=[],lastOn=null;
+const mctx=$('main').getContext('2d'),octx=$('ov').getContext('2d');
+const mimg=mctx.createImageData(OW,OH);
+
+/* ───────── Ayrıştırma ───────── */
+const NUM=/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
+function parseText(text){
+  const lines=text.split(/\r?\n/).map(l=>{const m=l.match(NUM);return m?m.map(Number):[]});
+  const out=[],notes=[];let mode='';
+  const A=lines.filter(a=>a.length>=N&&a.length<N+8);
+  if(A.length){mode='mode_a';A.forEach(a=>out.push(Float32Array.from(a.slice(a.length-N))))}
+  else{
+    const isRow=a=>a.length>=W&&a.length<W+8;
+    let rows=0;lines.forEach(a=>{if(isRow(a))rows++});
+    if(rows>=H){
+      mode='mode_b';
+      let run=[],dropped=0;
+      const flush=()=>{
+        const full=Math.floor(run.length/H);
+        for(let f=0;f<full;f++){const tt=new Float32Array(N);for(let r=0;r<H;r++){const a=run[f*H+r];for(let c=0;c<W;c++)tt[r*W+c]=a[a.length-W+c]}out.push(tt)}
+        dropped+=run.length-full*H;run=[];
+      };
+      lines.forEach(a=>{if(isRow(a))run.push(a);else if(run.length&&a.length<W)flush()});
+      flush();
+      if(dropped)notes.push({k:'n_drop',a:[dropped]});
+    }else{
+      const flat=[];lines.forEach(a=>{for(const v of a)flat.push(v)});
+      if(flat.length>=N){
+        mode='mode_c';
+        const n=Math.floor(flat.length/N);
+        for(let f=0;f<n;f++)out.push(Float32Array.from(flat.slice(f*N,(f+1)*N)));
+        if(flat.length%N)notes.push({k:'n_left',a:[flat.length-n*N]});
+      }
+    }
+  }
+  return {frames:out,mode,notes};
+}
+const warnText=f=>(f.warn||[]).map(w=>t(w.k,...w.a)).join(' ');
+function addFrames(name,res,path){
+  res.frames.forEach((tt,i)=>{
+    let mn=1e9,mx=-1e9,s=0;
+    for(let k=0;k<N;k++){const v=tt[k];if(v<mn)mn=v;if(v>mx)mx=v;s+=v}
+    const warn=(res.notes||[]).slice();
+    if(mn<-45||mx>310)warn.push({k:'n_range',a:[]});
+    frames.push({t:tt,idx:i,path:path||name,label:res.frames.length>1?name+' #'+(i+1):name,min:mn,max:mx,avg:s/N,warn});
+  });
+}
+function log(kind,text){const d=document.createElement('div');if(kind)d.className=kind;d.textContent=text;$('msg').appendChild(d);$('msg').scrollTop=1e9}
+
+/* ───────── Yükleme (dosya / klasör) ───────── */
+const pathOf=f=>f._path||f.webkitRelativePath||f.name;
+const TXT=/\.(txt|csv|dat|log|tsv)$/i;
+function setProg(i,n){$('prog').hidden=false;$('progBar').style.width=(i/n*100)+'%';$('progTxt').textContent=i+' / '+n}
+function hideProg(){$('prog').hidden=true}
+async function loadFiles(list,fromFolder){
+  let skippedType=0,dup=0;
+  const todo=[];
+  for(const f of list){
+    const path=pathOf(f);
+    if(fromFolder&&!TXT.test(f.name)){skippedType++;continue}
+    const key=f.name+'|'+f.size+'|'+f.lastModified;
+    if(seen.has(key)){dup++;continue}
+    todo.push({f,path,key});
+  }
+  todo.sort((a,b)=>coll.compare(a.path,b.path));
+  if(!todo.length){log('w',dup?t('m_alldup',dup):t('m_none'));return}
+  const keep=frames[cur];let ok=0,badN=0;
+  const B=16;
+  for(let i=0;i<todo.length;i+=B){
+    const part=todo.slice(i,i+B);
+    const res=await Promise.all(part.map(async it=>{
+      try{return {it,res:parseText(await it.f.text())}}catch(e){return {it,err:'err_read'}}
+    }));
+    for(const r of res){
+      if(r.err||!r.res.frames.length){bad.push({path:r.it.path,why:r.err||'err_none'});badN++;continue}
+      seen.add(r.it.key);addFrames(r.it.f.name,r.res,r.it.path);ok++;
+    }
+    setProg(Math.min(i+B,todo.length),todo.length);
+    await new Promise(r=>setTimeout(r,0));
+  }
+  hideProg();
+  frames.sort((a,b)=>coll.compare(a.path,b.path)||a.idx-b.idx);
+  cur=keep?Math.max(0,frames.indexOf(keep)):0;
+  let m=t('m_loaded',ok);
+  if(badN)m+=t('m_bad',badN);if(dup)m+=t('m_dup',dup);if(skippedType)m+=t('m_type',skippedType);
+  log(badN?'w':'',m+'.');
+  afterLoad();
+}
+function afterLoad(){
+  if(frames.length){
+    gMin=Infinity;gMax=-Infinity;frames.forEach(f=>{gMin=Math.min(gMin,f.min);gMax=Math.max(gMax,f.max)});
+    const odd=frames.filter(f=>f.min<-45||f.max>310).length;
+    if(odd)log('w',t('m_odd',odd));
+    cur=Math.min(cur,frames.length-1);
+  }
+  updateUI();renderList();renderBad();show();
+}
+function resetAll(){frames=[];seen.clear();bad.length=0;cur=0;playing=false;$('msg').innerHTML=''}
+function clearAll(){resetAll();updateUI();renderList();renderBad();show()}
+function renderList(){
+  const L=$('flist');L.innerHTML='';listEls=[];lastOn=null;
+  const fr=document.createDocumentFragment();
+  frames.forEach((f,i)=>{
+    const b=document.createElement('button');b.type='button';
+    const w=warnText(f);
+    b.title=f.path+(w?' — ⚠ '+w:'');
+    if(w)b.classList.add('warn');
+    const a=document.createElement('span');a.textContent=f.label;
+    const c=document.createElement('span');c.textContent=(w?'⚠ ':'')+fmt(f.max);
+    b.append(a,c);
+    b.onclick=()=>{playing=false;updateUI();go(i)};
+    fr.appendChild(b);listEls.push(b);
+  });
+  L.appendChild(fr);applyFilter();
+}
+function applyFilter(){
+  const q=$('q').value.trim().toLowerCase();
+  listEls.forEach((b,i)=>{b.style.display=(!q||frames[i].path.toLowerCase().includes(q))?'':'none'});
+}
+function renderBad(){
+  const box=$('badbox');box.hidden=!bad.length;
+  $('badlist').innerHTML='';
+  if(!bad.length)return;
+  $('badsum').textContent=t('bad_sum',bad.length);
+  bad.forEach(b=>{const d=document.createElement('div');d.textContent=b.path+' — '+t(b.why);$('badlist').appendChild(d)});
+}
+async function collect(entries){
+  const out=[];
+  async function walk(en,path){
+    if(en.isFile){
+      const f=await new Promise((res,rej)=>en.file(res,rej));
+      try{f._path=path+f.name}catch(_){}
+      out.push(f);
+    }else if(en.isDirectory){
+      const rd=en.createReader();let batch;
+      do{
+        batch=await new Promise((res,rej)=>rd.readEntries(res,rej));
+        for(const c of batch)await walk(c,path+en.name+'/');
+      }while(batch.length);
+    }
+  }
+  for(const en of entries)await walk(en,'');
+  return out;
+}
+
+/* ───────── Örnek veri ───────── */
+function demoData(){
+  const n=60,out=[];
+  for(let f=0;f<n;f++){
+    const tt=new Float32Array(N),ph=f/n*Math.PI*2;
+    const px=16+9*Math.sin(ph),py=12+2*Math.sin(ph*2);
+    const sx=20+8*Math.cos(ph*1.5),sy=7+4*Math.sin(ph*1.5);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      let v=22.3+.9*(x/W)-.5*(y/H);
+      v+=11*Math.exp(-(((x-px)/2.6)**2+((y-(py-5))/2.8)**2))+7.5*Math.exp(-(((x-px)/5.2)**2+((y-(py+3))/7)**2));
+      v+=62*Math.exp(-(((x-sx)/1.1)**2+((y-sy)/1.1)**2));
+      v-=4*Math.exp(-(((x-4)/2.5)**2+((y-19)/2.5)**2));
+      v+=(Math.random()-.5)*.35;
+      tt[y*W+x]=v;
+    }
+    out.push(tt);
+  }
+  resetAll();addFrames('sample',{frames:out},'sample');
+  log('',t('m_demo',n));afterLoad();
+}
+
+/* ───────── Görüntüleyici: dönüşüm ve çizim ───────── */
+function gridOf(tt){
+  if(!st.fH&&!st.fV)return tt;
+  const g=new Float32Array(N);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const sx=st.fH?W-1-x:x,sy=st.fV?H-1-y:y;g[y*W+x]=tt[sy*W+sx];
+  }
+  return g;
+}
+const conv=c=>st.unit==='F'?c*9/5+32:st.unit==='K'?c+273.15:c;
+const usym=()=>st.unit==='K'?' K':st.unit==='F'?'°F':'°C';
+const fmt=c=>conv(c).toFixed(1)+usym();
+const fmtD=c=>(st.unit==='F'?c*9/5:c).toFixed(1)+usym();
+function getRange(f){
+  let lo,hi;
+  if(st.rmode==='manual'){lo=parseFloat($('rlo').value);hi=parseFloat($('rhi').value);if(!isFinite(lo)||!isFinite(hi)){lo=20;hi=40}}
+  else if(st.rmode==='all'){lo=gMin;hi=gMax}
+  else{lo=f.min;hi=f.max}
+  if(hi-lo<.5){const m=(hi+lo)/2;lo=m-.25;hi=m+.25}
+  return {lo,hi};
+}
+function drawOverlay(){
+  octx.clearRect(0,0,OW,OH);
+  const g=lastGrid;if(!g)return;
+  if(st.grid)gridLines(octx);
+  if(st.cen){
+    const cx=OW/2,cy=OH/2,v=(g[11*W+15]+g[11*W+16]+g[12*W+15]+g[12*W+16])/4;
+    octx.strokeStyle='rgba(255,255,255,.9)';octx.lineWidth=2;octx.beginPath();
+    octx.moveTo(cx-12,cy);octx.lineTo(cx+12,cy);octx.moveTo(cx,cy-12);octx.lineTo(cx,cy+12);octx.stroke();
+    tagOn(octx,fmt(v),cx,cy,'#ffffff');
+  }
+  if(st.mm){
+    let mi=0,ma=0;for(let i=1;i<N;i++){if(g[i]<g[mi])mi=i;if(g[i]>g[ma])ma=i}
+    const p=i=>[(i%W+.5)*CELL,(((i/W)|0)+.5)*CELL];
+    let [x,y]=p(mi);ringOn(octx,x,y,'#5cc8ff',9);tagOn(octx,t('tag_min')+' '+fmt(g[mi]),x,y,'#8fdcff');
+    [x,y]=p(ma);ringOn(octx,x,y,'#ff6a45',9);tagOn(octx,t('tag_max')+' '+fmt(g[ma]),x,y,'#ff9a78');
+  }
+  if(hoverPos){
+    const x=hoverPos.fx*CELL,y=hoverPos.fy*CELL;
+    octx.strokeStyle='rgba(255,255,255,.55)';octx.lineWidth=1;octx.setLineDash([4,4]);octx.beginPath();
+    octx.moveTo(x,0);octx.lineTo(x,OH);octx.moveTo(0,y);octx.lineTo(OW,y);octx.stroke();octx.setLineDash([]);
+    octx.strokeStyle='#fff';octx.lineWidth=2;octx.strokeRect(Math.floor(hoverPos.fx)*CELL,Math.floor(hoverPos.fy)*CELL,CELL,CELL);
+    tagOn(octx,fmt(sampleAt(g,hoverPos.fx,hoverPos.fy,st.interp)),x,y,'#ffffff');
+  }
+}
+function drawHist(g,lo,hi){
+  const c=$('hist'),x=c.getContext('2d'),B=40,bins=new Array(B).fill(0),lut=LUTS[palName];
+  for(let i=0;i<N;i++){let b=Math.floor((g[i]-lo)/(hi-lo)*B);b=b<0?0:b>=B?B-1:b;bins[b]++}
+  const mx=Math.max(...bins);x.clearRect(0,0,c.width,c.height);
+  const bw=c.width/B;
+  for(let b=0;b<B;b++){
+    const h=bins[b]?Math.max(3,bins[b]/mx*(c.height-8)):0,li=Math.round((b+.5)/B*255)*3;
+    x.fillStyle='rgb('+lut[li]+','+lut[li+1]+','+lut[li+2]+')';x.fillRect(b*bw+1,c.height-h,bw-2,h);
+  }
+  $('hLo').textContent=fmt(lo);$('hHi').textContent=fmt(hi);
+}
+function drawStats(g){
+  let mn=1e9,mx=-1e9,s=0;for(let i=0;i<N;i++){const v=g[i];if(v<mn)mn=v;if(v>mx)mx=v;s+=v}
+  const sorted=Array.from(g).sort((a,b)=>a-b),med=(sorted[N/2-1]+sorted[N/2])/2;
+  const cen=(g[11*W+15]+g[11*W+16]+g[12*W+15]+g[12*W+16])/4;
+  $('sMax').textContent=fmt(mx);$('sMin').textContent=fmt(mn);$('sAvg').textContent=fmt(s/N);
+  $('sCen').textContent=fmt(cen);$('sMed').textContent=fmt(med);$('sDel').textContent=fmtD(mx-mn);
+}
+function drawTimeline(){
+  const box=$('tl');
+  if(frames.length<2){box.hidden=true;return}
+  box.hidden=false;
+  const c=$('tlc'),x=c.getContext('2d'),w=c.width,h=c.height,n=frames.length,pad=10;
+  x.clearRect(0,0,w,h);
+  const lo=gMin,hi=Math.max(gMax,gMin+.5),X=i=>pad+(w-2*pad)*i/(n-1),Y=v=>h-pad-(h-2*pad)*(v-lo)/(hi-lo);
+  x.strokeStyle='rgba(255,150,60,.12)';x.lineWidth=1;
+  for(let i=0;i<4;i++){const y=pad+(h-2*pad)*i/3;x.beginPath();x.moveTo(pad,y);x.lineTo(w-pad,y);x.stroke()}
+  const line=(key,col)=>{x.strokeStyle=col;x.lineWidth=2.5;x.beginPath();frames.forEach((f,i)=>{const px=X(i),py=Y(f[key]);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()};
+  line('max','#ff6a45');line('avg','#ffb23e');line('min','#5cc8ff');
+  const cx=X(cur);x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(cx,0);x.lineTo(cx,h);x.stroke();
+}
+function updateUI(){
+  const has=frames.length>0;
+  $('empty').hidden=has;
+  $('player').hidden=frames.length<2;
+  $('seek').max=Math.max(0,frames.length-1);
+  $('status').textContent=has?t('st_loaded',frames.length):t('st_wait');
+  $('cnt').textContent=has?'('+frames.length+')':'';
+  $('play').textContent=playing?t('pause'):t('play');
+  if(!hoverPos)$('hover').textContent=t('cursor')+': —';
+}
+function show(){
+  if(!frames.length){
+    mctx.fillStyle='#050208';mctx.fillRect(0,0,OW,OH);octx.clearRect(0,0,OW,OH);lastGrid=null;
+    ['sMax','sMin','sAvg','sCen','sMed','sDel'].forEach(i=>{$(i).textContent='—'});
+    $('hist').getContext('2d').clearRect(0,0,640,160);$('hLo').textContent='';$('hHi').textContent='';
+    $('frameinfo').textContent='';$('tl').hidden=true;
+    $('fnm').textContent=t('no_file');$('fpos').textContent='';
+    drawCbar('cbar','ticks',0,1,x=>x);$('ticks').innerHTML='';
+    return;
+  }
+  const f=frames[cur],g=gridOf(f.t),r=getRange(f);
+  lastGrid=g;
+  renderTo(mctx,mimg,g,r.lo,r.hi,st.interp);drawOverlay();drawCbar('cbar','ticks',r.lo,r.hi,conv);drawHist(g,r.lo,r.hi);drawStats(g);drawTimeline();
+  $('seek').value=cur;$('lbl').textContent=(cur+1)+' / '+frames.length;
+  $('fnm').textContent=f.label;$('fpos').textContent=(cur+1)+' / '+frames.length;
+  const w=warnText(f);
+  $('frameinfo').textContent=(f.path!==f.label&&f.path!==f.label.replace(/ #\d+$/,'')?f.path:'')+(w?'  ⚠ '+w:'');
+  if(lastOn)lastOn.classList.remove('on');
+  const el=listEls[cur];
+  if(el){
+    el.classList.add('on');lastOn=el;
+    const L=$('flist');
+    if(el.offsetTop<L.scrollTop||el.offsetTop+el.offsetHeight>L.scrollTop+L.clientHeight)L.scrollTop=el.offsetTop-L.clientHeight/2;
+  }
+}
+function go(i){if(!frames.length)return;cur=(i+frames.length)%frames.length;show()}
+function togglePlay(){if(frames.length<2)return;playing=!playing;lastStep=performance.now();updateUI()}
+function playLoop(now){
+  if(playing){const iv=1000/Number($('fps').value);if(now-lastStep>=iv){lastStep=now;go(cur+1)}}
+  requestAnimationFrame(playLoop);
+}
+requestAnimationFrame(playLoop);
+
+/* ───────── Matris oluşturucu ───────── */
+const ed=new Float32Array(N).fill(25);
+const undoS=[],redoS=[];
+const E={tool:'brush',T:25,size:2,soft:false,smooth:false,grid:true,lo:15,hi:40,hover:null,drag:null};
+const ectx=$('ecan').getContext('2d'),eoctx=$('eov').getContext('2d'),eimg=ectx.createImageData(OW,OH);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function updUndo(){$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length}
+function snapshot(){undoS.push(ed.slice());if(undoS.length>60)undoS.shift();redoS.length=0;updUndo()}
+function undo(){if(!undoS.length)return;redoS.push(ed.slice());ed.set(undoS.pop());updUndo();edChanged()}
+function redo(){if(!redoS.length)return;undoS.push(ed.slice());ed.set(redoS.pop());updUndo();edChanged()}
+let expPending=false;
+function buildText(g,fmtId,dec){
+  const f=v=>v.toFixed(dec),a=Array.from(g,f);
+  if(fmtId==='col')return a.join('\n')+'\n';
+  if(fmtId==='line')return a.join(' ')+'\n';
+  const sep=fmtId==='csv'?',':' ';let s='';
+  for(let y=0;y<H;y++)s+=a.slice(y*W,(y+1)*W).join(sep)+'\n';
+  return s;
+}
+function updExport(){
+  if(expPending)return;expPending=true;
+  requestAnimationFrame(()=>{expPending=false;$('expText').value=buildText(ed,$('xFmt').value,Number($('xDec').value))});
+}
+function renderEd(){
+  renderTo(ectx,eimg,ed,E.lo,E.hi,E.smooth?'bicubic':'nearest');
+  drawCbar('ecbar','eticks',E.lo,E.hi,x=>x);
+  drawEdOverlay();
+}
+function edChanged(){renderEd();updExport()}
+function drawEdOverlay(){
+  const c=eoctx;c.clearRect(0,0,OW,OH);
+  if(E.grid)gridLines(c);
+  const d=E.drag;
+  if(d&&(E.tool==='rect'||E.tool==='ell')){
+    const x0=Math.min(d.start.cx,d.cur.cx),x1=Math.max(d.start.cx,d.cur.cx),y0=Math.min(d.start.cy,d.cur.cy),y1=Math.max(d.start.cy,d.cur.cy);
+    c.strokeStyle='#fff';c.lineWidth=2;c.setLineDash([6,4]);c.beginPath();
+    if(E.tool==='rect')c.rect(x0*CELL,y0*CELL,(x1-x0+1)*CELL,(y1-y0+1)*CELL);
+    else c.ellipse((x0+x1+1)/2*CELL,(y0+y1+1)/2*CELL,(x1-x0+1)/2*CELL,(y1-y0+1)/2*CELL,0,0,6.283);
+    c.stroke();c.setLineDash([]);
+  }
+  if(E.hover){
+    const h=E.hover;
+    if(E.tool==='brush'&&E.size>1){
+      c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=1.5;c.beginPath();c.arc(h.fx*CELL,h.fy*CELL,E.size/2*CELL,0,6.283);c.stroke();
+    }else{
+      c.strokeStyle='#fff';c.lineWidth=2;c.strokeRect(Math.floor(h.fx)*CELL,Math.floor(h.fy)*CELL,CELL,CELL);
+    }
+  }
+}
+function stamp(fx,fy){
+  const T=E.T;
+  if(E.size<=1){ed[clamp(Math.floor(fy),0,H-1)*W+clamp(Math.floor(fx),0,W-1)]=T;return}
+  const r=E.size/2;
+  const x0=Math.max(0,Math.floor(fx-r)),x1=Math.min(W-1,Math.ceil(fx+r)),y0=Math.max(0,Math.floor(fy-r)),y1=Math.min(H-1,Math.ceil(fy+r));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const d=Math.hypot(x+.5-fx,y+.5-fy);if(d>r)continue;
+    const w=E.soft?1-(d/r)*(d/r):1,i=y*W+x;
+    ed[i]+=(T-ed[i])*w;
+  }
+}
+function strokeTo(p){
+  const l=E.drag.last,dist=Math.hypot(p.fx-l.fx,p.fy-l.fy),n=Math.max(1,Math.ceil(dist/.3));
+  for(let i=1;i<=n;i++)stamp(l.fx+(p.fx-l.fx)*i/n,l.fy+(p.fy-l.fy)*i/n);
+  E.drag.last=p;
+}
+function applyShape(){
+  const d=E.drag,T=E.T;
+  const x0=Math.min(d.start.cx,d.cur.cx),x1=Math.max(d.start.cx,d.cur.cx),y0=Math.min(d.start.cy,d.cur.cy),y1=Math.max(d.start.cy,d.cur.cy);
+  const cx=(x0+x1+1)/2,cy=(y0+y1+1)/2,rx=(x1-x0+1)/2,ry=(y1-y0+1)/2;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const i=y*W+x;
+    if(E.tool==='rect'){ed[i]=T;continue}
+    const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry,rr=Math.sqrt(dx*dx+dy*dy);
+    if(rr>1)continue;
+    const w=E.soft?clamp((1-rr)/.6,0,1):1;
+    ed[i]+=(T-ed[i])*w;
+  }
+}
+function syncT(){$('eT').value=E.T.toFixed(1);$('eTr').value=E.T}
+function setTemp(v){if(!isFinite(v))return;E.T=clamp(v,-40,300);syncT()}
+const eov=$('eov');
+function cellPos(e){const r=eov.getBoundingClientRect();return {fx:clamp((e.clientX-r.left)/r.width*W,0,W-.001),fy:clamp((e.clientY-r.top)/r.height*H,0,H-.001),raw:[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}}
+const cellOf=p=>({cx:Math.floor(p.fx),cy:Math.floor(p.fy)});
+eov.addEventListener('pointerdown',e=>{
+  const p=cellPos(e),c=cellOf(p);
+  eov.setPointerCapture(e.pointerId);
+  if(E.tool==='pick'){setTemp(ed[c.cy*W+c.cx]);return}
+  snapshot();
+  E.drag={start:c,cur:c,last:p};
+  if(E.tool==='brush'){stamp(p.fx,p.fy);edChanged()}else drawEdOverlay();
+});
+eov.addEventListener('pointermove',e=>{
+  const p=cellPos(e),inside=p.raw[0]>=0&&p.raw[0]<=1&&p.raw[1]>=0&&p.raw[1]<=1;
+  E.hover=inside?p:null;
+  if(inside){const c=cellOf(p);$('ehover').innerHTML='<b>x '+c.cx+' · y '+c.cy+'</b> &nbsp; '+ed[c.cy*W+c.cx].toFixed(1)+' °C'}
+  if(E.drag){
+    if(E.tool==='brush'){strokeTo(p);edChanged();return}
+    E.drag.cur=cellOf(p);
+  }
+  drawEdOverlay();
+});
+function endDrag(){
+  if(E.drag&&(E.tool==='rect'||E.tool==='ell')){applyShape();E.drag=null;edChanged();return}
+  E.drag=null;updExport();drawEdOverlay();
+}
+eov.addEventListener('pointerup',endDrag);
+eov.addEventListener('pointercancel',endDrag);
+eov.addEventListener('pointerleave',()=>{if(!E.drag){E.hover=null;$('ehover').textContent=t('cursor')+': —';drawEdOverlay()}});
+
+const TOOLS={tBrush:'brush',tRect:'rect',tEll:'ell',tPick:'pick'};
+Object.keys(TOOLS).forEach(id=>{$(id).onclick=()=>{E.tool=TOOLS[id];Object.keys(TOOLS).forEach(k=>$(k).setAttribute('aria-pressed',k===id));drawEdOverlay()}});
+$('undo').onclick=undo;$('redo').onclick=redo;
+$('eT').oninput=e=>{const v=parseFloat(e.target.value);if(isFinite(v)){E.T=clamp(v,-40,300);$('eTr').value=E.T}};
+$('eTr').oninput=e=>setTemp(parseFloat(e.target.value));
+$('eSize').oninput=e=>{E.size=Number(e.target.value);$('eSizeV').textContent=E.size;drawEdOverlay()};
+$('eSoft').onchange=e=>{E.soft=e.target.checked};
+$('eGrid').onchange=e=>{E.grid=e.target.checked;drawEdOverlay()};
+$('eSmooth').onchange=e=>{E.smooth=e.target.checked;renderEd()};
+['elo','ehi'].forEach(id=>$(id).oninput=()=>{
+  const lo=parseFloat($('elo').value),hi=parseFloat($('ehi').value);
+  if(isFinite(lo)&&isFinite(hi)&&hi-lo>=.5){E.lo=lo;E.hi=hi;renderEd()}
+});
+// işlemler
+$('aFill').onclick=()=>{snapshot();ed.fill(E.T);edChanged()};
+$('aNoise').onclick=()=>{
+  const s=Math.max(0,parseFloat($('nAmt').value)||0);snapshot();
+  for(let i=0;i<N;i++){const u=Math.random()||1e-9,v=Math.random();ed[i]+=s*Math.sqrt(-2*Math.log(u))*Math.cos(6.283185*v)}
+  edChanged();
+};
+$('aBlur').onclick=()=>{
+  snapshot();const src=ed.slice();
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    let s=0,n=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&xx<W&&yy>=0&&yy<H){s+=src[yy*W+xx];n++}}
+    ed[y*W+x]=s/n;
+  }
+  edChanged();
+};
+function gradient(h){
+  const a=parseFloat($('gA').value),b=parseFloat($('gB').value);if(!isFinite(a)||!isFinite(b))return;
+  snapshot();
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)ed[y*W+x]=a+(b-a)*(h?x/(W-1):y/(H-1));
+  edChanged();
+}
+$('gH').onclick=()=>gradient(true);$('gV').onclick=()=>gradient(false);
+// içe aktarma
+$('iFrame').onclick=()=>{
+  if(!frames.length){toast(t('t_noframe'));return}
+  snapshot();ed.set(gridOf(frames[cur].t));edChanged();toast(t('t_imported'));
+};
+$('iTextBtn').onclick=()=>{
+  const r=parseText($('impText').value);
+  if(!r.frames.length){toast(t('t_textfail'));return}
+  snapshot();ed.set(r.frames[0]);edChanged();toast(t('t_imported'));
+};
+$('iImg').onclick=()=>$('imgIn').click();
+$('imgIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await importImage(f)};
+async function importImage(file){
+  try{
+    const url=URL.createObjectURL(file),img=new Image();
+    await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
+    URL.revokeObjectURL(url);
+    let sx=0,sy=0,sw=img.naturalWidth,sh=img.naturalHeight;
+    if($('imFit').value==='crop'){
+      const target=W/H;
+      if(sw/sh>target){const nw=sh*target;sx=(sw-nw)/2;sw=nw}else{const nh=sw/target;sy=(sh-nh)/2;sh=nh}
+    }
+    let cw=Math.max(1,Math.round(sw)),ch=Math.max(1,Math.round(sh));
+    let c=document.createElement('canvas');c.width=cw;c.height=ch;c.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,cw,ch);
+    while(cw>W*2||ch>H*2){
+      const nw=Math.max(W,Math.ceil(cw/2)),nh=Math.max(H,Math.ceil(ch/2));
+      const c2=document.createElement('canvas');c2.width=nw;c2.height=nh;
+      const x=c2.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,cw,ch,0,0,nw,nh);c=c2;cw=nw;ch=nh;
+    }
+    const f=document.createElement('canvas');f.width=W;f.height=H;
+    const fx=f.getContext('2d');fx.imageSmoothingQuality='high';fx.drawImage(c,0,0,cw,ch,0,0,W,H);
+    const d=fx.getImageData(0,0,W,H).data,mode=$('imMode').value,lut=LUTS[palName];
+    snapshot();
+    for(let i=0;i<N;i++){
+      const r=d[i*4],g=d[i*4+1],b=d[i*4+2];let idx;
+      if(mode==='pal'){
+        let best=1e9;idx=0;
+        for(let k=0;k<256;k++){const dr=r-lut[k*3],dg=g-lut[k*3+1],db=b-lut[k*3+2],dd=dr*dr+dg*dg+db*db;if(dd<best){best=dd;idx=k}}
+      }else{
+        const lum=Math.round(.299*r+.587*g+.114*b);idx=mode==='gray'?lum:255-lum;
+      }
+      ed[i]=E.lo+idx/255*(E.hi-E.lo);
+    }
+    edChanged();toast(t('t_imported'));
+  }catch(err){toast(t('t_imgfail'))}
+}
+// dışa aktarma
+$('xFmt').onchange=updExport;$('xDec').onchange=updExport;
+const cleanName=()=>($('xName').value.trim()||'matris.txt');
+$('xCopy').onclick=()=>copyText(buildText(ed,$('xFmt').value,Number($('xDec').value)));
+$('xDl').onclick=()=>{let n=cleanName();if(!/\.[A-Za-z0-9]+$/.test(n))n+='.txt';download(n,buildText(ed,$('xFmt').value,Number($('xDec').value)),'text/plain')};
+$('xPng').onclick=()=>{
+  const c=document.createElement('canvas');c.width=OW;c.height=OH;c.getContext('2d').drawImage($('ecan'),0,0);
+  c.toBlob(b=>{if(b)download(cleanName().replace(/\.[^.]+$/,'')+'.png',b)});
+};
+$('xSend').onclick=()=>{
+  const name=cleanName();
+  addFrames(name,{frames:[ed.slice()],notes:[]},name);
+  frames.sort((a,b)=>coll.compare(a.path,b.path)||a.idx-b.idx);
+  const f=frames.find(x=>x.label===name);cur=f?frames.indexOf(f):0;
+  afterLoad();toast(t('t_sent'));showView('v');
+};
+
+/* ───────── Sekmeler / dil / paletler ───────── */
+function showView(v){
+  view=v;
+  $('viewerView').hidden=v!=='v';$('editorView').hidden=v!=='e';
+  $('tabV').setAttribute('aria-selected',v==='v');$('tabE').setAttribute('aria-selected',v==='e');
+  if(v==='e')edChanged();else show();
+}
+$('tabV').onclick=()=>showView('v');$('tabE').onclick=()=>showView('e');
+function setLang(l){
+  lang=l;try{localStorage.setItem('thermal-lang',l)}catch(e){}
+  applyI18n();buildPalUI();updateUI();renderList();renderBad();show();
+  if(view==='e')edChanged();
+  $('ehover').textContent=t('cursor')+': —';
+}
+$('langTR').onclick=()=>setLang('tr');$('langEN').onclick=()=>setLang('en');
+function setPalette(name){
+  palName=name;
+  $('pal').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===name));
+  $('ePal').value=name;
+  show();if(view==='e')edChanged();
+}
+function buildPalUI(){
+  const box=$('pal');box.innerHTML='';const sel=$('ePal');sel.innerHTML='';
+  PALS.forEach(([id])=>{
+    const b=document.createElement('button');b.type='button';b.dataset.p=id;b.setAttribute('aria-pressed',id===palName);
+    const c=document.createElement('canvas');c.width=128;c.height=12;
+    const x=c.getContext('2d'),img=x.createImageData(128,12),lut=LUTS[id];
+    for(let i=0;i<128;i++){const l=Math.round(i/127*255)*3;for(let y=0;y<12;y++){const o=(y*128+i)*4;img.data[o]=lut[l];img.data[o+1]=lut[l+1];img.data[o+2]=lut[l+2];img.data[o+3]=255}}
+    x.putImageData(img,0,0);b.appendChild(c);b.appendChild(document.createTextNode(t('pal_'+id)));
+    b.onclick=()=>setPalette(id);box.appendChild(b);
+    const o=document.createElement('option');o.value=id;o.textContent=t('pal_'+id);sel.appendChild(o);
+  });
+  sel.value=palName;
+}
+$('ePal').onchange=e=>setPalette(e.target.value);
+
+/* ───────── Görüntüleyici olayları ───────── */
+const fileIn=$('file'),dirIn=$('dir');
+['pick','pick2'].forEach(id=>$(id).onclick=()=>fileIn.click());
+['pickDir','pickDir0'].forEach(id=>$(id).onclick=()=>dirIn.click());
+['demo','demo2'].forEach(id=>$(id).onclick=demoData);
+$('clear').onclick=clearAll;
+$('q').oninput=applyFilter;
+fileIn.onchange=()=>{const l=Array.from(fileIn.files);fileIn.value='';if(l.length)loadFiles(l,false)};
+dirIn.onchange=()=>{const l=Array.from(dirIn.files);dirIn.value='';if(l.length)loadFiles(l,true)};
+let dragDepth=0;
+addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;document.body.classList.add('dragging')});
+addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)document.body.classList.remove('dragging')});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',async e=>{
+  e.preventDefault();dragDepth=0;document.body.classList.remove('dragging');
+  const dt=e.dataTransfer;if(!dt)return;
+  const entries=Array.from(dt.items||[]).map(it=>it.kind==='file'&&it.webkitGetAsEntry?it.webkitGetAsEntry():null).filter(Boolean);
+  const plain=Array.from(dt.files||[]);
+  const hasDir=entries.some(en=>en.isDirectory);
+  let files=plain;
+  if(hasDir){try{files=await collect(entries)}catch(err){log('e',t('m_folder_err',err.message));return}}
+  if(files.length){if(view!=='v')showView('v');loadFiles(files,hasDir)}
+});
+$('play').onclick=togglePlay;
+$('prev').onclick=()=>{playing=false;updateUI();go(cur-1)};
+$('next').onclick=()=>{playing=false;updateUI();go(cur+1)};
+$('seek').oninput=e=>{go(Number(e.target.value))};
+addEventListener('keydown',e=>{
+  const tag=e.target.tagName,typing=/INPUT|SELECT|TEXTAREA/.test(tag)&&e.target.type!=='range'&&e.target.type!=='checkbox';
+  if(view==='e'){
+    if(typing)return;
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}
+    else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo()}
+    return;
+  }
+  if(typing)return;
+  if(tag==='BUTTON'&&e.code==='Space')return;
+  const sliding=e.target.type==='range';
+  if(e.code==='Space'){e.preventDefault();togglePlay()}
+  else if(e.key==='ArrowRight'&&frames.length>1&&!sliding){e.preventDefault();go(cur+1)}
+  else if(e.key==='ArrowLeft'&&frames.length>1&&!sliding){e.preventDefault();go(cur-1)}
+  else if(e.key==='Home'&&frames.length>1&&!sliding){e.preventDefault();go(0)}
+  else if(e.key==='End'&&frames.length>1&&!sliding){e.preventDefault();go(frames.length-1)}
+});
+$('interp').onchange=e=>{st.interp=e.target.value;show()};
+$('unit').onchange=e=>{st.unit=e.target.value;renderList();show()};
+$('rmode').onchange=e=>{st.rmode=e.target.value;$('manual').hidden=st.rmode!=='manual';show()};
+['rlo','rhi'].forEach(id=>$(id).oninput=show);
+[['oMM','mm'],['oCen','cen'],['oGrid','grid'],['fH','fH'],['fV','fV']].forEach(([id,k])=>$(id).onchange=e=>{st[k]=e.target.checked;show()});
+const ov=$('ov');
+function setHover(e){
+  const r=ov.getBoundingClientRect();
+  const fx=(e.clientX-r.left)/r.width*W,fy=(e.clientY-r.top)/r.height*H;
+  if(fx<0||fy<0||fx>=W||fy>=H){hoverPos=null;$('hover').textContent=t('cursor')+': —';drawOverlay();return}
+  hoverPos={fx,fy};
+  if(lastGrid){const cx=Math.floor(fx),cy=Math.floor(fy);
+    $('hover').innerHTML=t('cursor')+': <b>x '+cx+' · y '+cy+'</b> &nbsp; '+fmt(sampleAt(lastGrid,fx,fy,st.interp))}
+  drawOverlay();
+}
+ov.addEventListener('pointermove',setHover);
+ov.addEventListener('pointerdown',setHover);
+ov.addEventListener('pointerleave',()=>{hoverPos=null;$('hover').textContent=t('cursor')+': —';drawOverlay()});
+const tlc=$('tlc');let tdrag=false;
+function tlSeek(e){const r=tlc.getBoundingClientRect(),n=frames.length;if(n<2)return;
+  const u=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));playing=false;updateUI();go(Math.round(u*(n-1)))}
+tlc.addEventListener('pointerdown',e=>{tdrag=true;tlc.setPointerCapture(e.pointerId);tlSeek(e)});
+tlc.addEventListener('pointermove',e=>{if(tdrag)tlSeek(e)});
+tlc.addEventListener('pointerup',()=>{tdrag=false});
+$('copy').onclick=()=>{
+  if(!lastGrid){toast(t('t_nocopy'));return}
+  let s='';for(let y=0;y<H;y++){const r=[];for(let x=0;x<W;x++)r.push(lastGrid[y*W+x].toFixed(2));s+=r.join(',')+'\n'}
+  copyText(s);
+};
+$('png').onclick=()=>{
+  if(!frames.length){toast(t('t_nocopy'));return}
+  const c=document.createElement('canvas');c.width=OW;c.height=OH;const x=c.getContext('2d');
+  x.drawImage($('main'),0,0);x.drawImage($('ov'),0,0);
+  c.toBlob(b=>{if(b)download((frames[cur].label.replace(/\.[^.]+$/,'')||'thermal')+'.png',b)});
+};
+
+/* ───────── Başlangıç ───────── */
+applyI18n();buildPalUI();updateUI();show();updUndo();syncT();
+$('ehover').textContent=t('cursor')+': —';
+renderEd();updExport();
+})();
+</script>
+</body>
+</html>
